@@ -8,10 +8,93 @@ document.getElementById("close").addEventListener("click", () => {
   parent.postMessage({ type: "wiki-popover-close" }, "*");
 });
 
-function stripHtml(value) {
-  const node = document.createElement("div");
-  node.innerHTML = value || "";
-  return node.textContent || node.innerText || "";
+const header = document.querySelector("header");
+let dragPoint = null;
+header.addEventListener("pointerdown", (event) => {
+  if (event.target.closest("button")) return;
+  dragPoint = { x: event.clientX, y: event.clientY };
+  header.setPointerCapture(event.pointerId);
+});
+header.addEventListener("pointermove", (event) => {
+  if (!dragPoint) return;
+  parent.postMessage({ type: "wiki-popover-drag", dx: event.clientX - dragPoint.x, dy: event.clientY - dragPoint.y }, "*");
+  dragPoint = { x: event.clientX, y: event.clientY };
+});
+header.addEventListener("pointerup", () => { dragPoint = null; });
+header.addEventListener("pointercancel", () => { dragPoint = null; });
+
+const CACHE_TTL = 6 * 60 * 60 * 1000;
+const CACHE_PREFIX = "wikiPeek:v2:";
+const COOLDOWN_KEY = "wikiPeek:retryAfter";
+const inflight = new Map();
+
+function normalized(value) {
+  return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
+function cacheRead(key) {
+  try {
+    const item = JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || "null");
+    if (item && Date.now() - item.savedAt < CACHE_TTL) return { hit: true, value: item.value };
+  } catch (_) {}
+  return { hit: false };
+}
+
+function cacheWrite(key, value) {
+  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ savedAt: Date.now(), value })); } catch (_) {}
+}
+
+function retryDelay(response) {
+  const raw = response.headers.get("Retry-After");
+  if (!raw) return 60_000;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const date = Date.parse(raw);
+  return Number.isNaN(date) ? 60_000 : Math.max(0, date - Date.now());
+}
+
+async function lookup(searchText) {
+  const key = normalized(searchText);
+  const cached = cacheRead(key);
+  if (cached.hit) return cached.value;
+  if (inflight.has(key)) return inflight.get(key);
+
+  const task = (async () => {
+    try {
+      const retryUntil = Number(localStorage.getItem(COOLDOWN_KEY) || 0);
+      if (retryUntil > Date.now()) throw new Error("rate-limited");
+    } catch (error) {
+      if (error.message === "rate-limited") throw error;
+    }
+
+    const api = new URL("https://en.wikipedia.org/w/api.php");
+    for (const [name, value] of Object.entries({
+      action: "query", generator: "search", gsrsearch: searchText, gsrlimit: "1",
+      prop: "extracts|pageprops", exintro: "1", explaintext: "1", format: "json", origin: "*"
+    })) api.searchParams.set(name, value);
+
+    const response = await fetch(api, {
+      headers: { "Api-User-Agent": "WikiPeek/1.4 (Chrome extension; https://en.wikipedia.org/wiki/Wikipedia:Contact_us)" }
+    });
+    if (response.status === 429 || response.status === 503) {
+      const until = Date.now() + retryDelay(response);
+      try { localStorage.setItem(COOLDOWN_KEY, String(until)); } catch (_) {}
+      throw new Error("rate-limited");
+    }
+    if (!response.ok) throw new Error("request-failed");
+    const data = await response.json();
+    const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+    const page = pages[0];
+    const result = page ? {
+      title: page.title,
+      extract: page.extract || "",
+      disambiguation: Boolean(page.pageprops?.disambiguation)
+    } : null;
+    cacheWrite(key, result);
+    return result;
+  })();
+  inflight.set(key, task);
+  try { return await task; } finally { inflight.delete(key); }
 }
 
 async function search() {
@@ -19,45 +102,32 @@ async function search() {
     statusEl.textContent = "No highlighted text.";
     return;
   }
-
   try {
-    const endpoint = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
-      encodeURIComponent(query) + "&format=json&utf8=1&origin=*&srlimit=1";
-    const response = await fetch(endpoint);
-    if (!response.ok) throw new Error(`Wikipedia returned ${response.status}`);
-    const data = await response.json();
-    const hit = data?.query?.search?.[0];
-
-    if (!hit) {
+    const page = await lookup(query);
+    if (!page) {
       statusEl.textContent = "No matching article found.";
       return;
     }
-
     statusEl.textContent = "Top Result";
     const article = document.createElement("article");
     article.className = "result";
-
     const link = document.createElement("a");
-    link.textContent = hit.title;
-    link.href = "https://en.wikipedia.org/wiki/" + encodeURIComponent(hit.title.replace(/ /g, "_"));
+    link.textContent = page.title;
+    link.href = "https://en.wikipedia.org/wiki/" + encodeURIComponent(page.title.replace(/ /g, "_"));
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-
-    const snippet = document.createElement("div");
-    snippet.className = "snippet";
-    snippet.textContent = stripHtml(hit.snippet).replace(/&quot;/g, '"').replace(/&#039;/g, "'");
-    article.append(link, snippet);
-    resultsEl.appendChild(article);
-
-    // Preload the article summary so the popover can show useful context immediately.
-    const summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(hit.title.replace(/ /g, "_"));
-    fetch(summaryUrl).then(r => r.ok ? r.json() : null).then(summary => {
-      if (!summary?.extract) return;
-      snippet.textContent = summary.extract;
-    }).catch(() => {});
+    const summary = document.createElement("div");
+    summary.className = "snippet";
+    summary.textContent = page.extract || (page.disambiguation
+      ? `${page.title} may refer to:`
+      : "No introductory summary is available for this article.");
+    article.append(link, summary);
+    resultsEl.replaceChildren(article);
   } catch (error) {
     statusEl.className = "status error";
-    statusEl.textContent = "Could not load Wikipedia. Check your connection and try again. uwu";
+    statusEl.textContent = error.message === "rate-limited"
+      ? "Wikipedia is temporarily limiting requests. Please try again later."
+      : "Could not load Wikipedia. Check your connection and try again.";
   }
 }
 

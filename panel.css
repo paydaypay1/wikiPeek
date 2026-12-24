@@ -1,10 +1,10 @@
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#202122;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{height:58px;padding:10px 14px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;background:#f8f9fa}
+header{height:58px;padding:10px 14px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;background:#f8f9fa;cursor:grab;touch-action:none}
 .heading{display:flex;align-items:center;gap:10px}.brand{width:30px;height:30px;border-radius:50%;background:#202122;color:#fff;display:grid;place-items:center;font:700 20px Georgia}
 strong{display:block;font-size:14px}small{display:block;color:#72777d;font-size:11px}
 button{border:0;background:transparent;font-size:24px;color:#54595d;cursor:pointer;line-height:1}
-main{padding:13px 15px;height:392px;overflow:auto}
+main{padding:13px 15px;height:302px;overflow:auto}
 .query{font-weight:650;font-size:15px;margin-bottom:9px;overflow-wrap:anywhere}
 .status{color:#72777d;font-size:12px;margin:5px 0 10px}
 .result{padding:10px 0;border-top:1px solid #eaecf0}
