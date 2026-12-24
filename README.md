@@ -1,5 +1,7 @@
 # WikiPeek
 
+### [Donate to Wikipedia](https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en "Please donate to The Wikimedia Foundation")
+
 **A little context, right where you need it.**
 
 WikiPeek is a lightweight Chrome extension that turns selected text into an instant Wikipedia lookup. Highlight a word or phrase on a webpage and a compact popover appears with the top matching article and its summary.

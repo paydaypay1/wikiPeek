@@ -8,6 +8,17 @@ document.getElementById("close").addEventListener("click", () => {
   parent.postMessage({ type: "wiki-popover-close" }, "*");
 });
 
+/*const link = document.getElementById("donate_link")
+link.addEventListener("click", (event) => {
+  //event.preventDefault();
+
+  window.open(
+    link.href,
+    "Donate to Wikipedia",
+    "width=600,height=700,resizable=yes,scrollbars=yes"
+  );
+});*/
+
 const header = document.querySelector("header");
 let dragPoint = null;
 header.addEventListener("pointerdown", (event) => {
@@ -118,8 +129,8 @@ async function search() {
     link.rel = "noopener noreferrer";
     const summary = document.createElement("div");
     summary.className = "snippet";
-    summary.textContent = page.extract || (page.disambiguation
-      ? `${page.title} may refer to:`
+    summary.innerHTML = page.extract.match(/.*may refer to.*/) ? `${page.title} <i>(disambiguation)</i>` : page.extract || (page.disambiguation
+      ? `${page.title} <i>(disambiguation)</i>`
       : "No introductory summary is available for this article.");
     article.append(link, summary);
     resultsEl.replaceChildren(article);
