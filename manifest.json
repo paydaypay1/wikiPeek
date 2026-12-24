@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "wikiPeek",
+  "version": "1.4.6",
+  "description": "Show Wikipedia search results in a popover when you highlight text.",
+  "permissions": [],
+  "host_permissions": ["https://en.wikipedia.org/*"],
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "web_accessible_resources": [{
+    "resources": ["panel.html", "panel.css", "panel.js"],
+    "matches": ["<all_urls>"]
+  }]
+}
